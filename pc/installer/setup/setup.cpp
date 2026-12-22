@@ -20,6 +20,7 @@
 #include <netfw.h>
 #include <sddl.h>
 #include <wincrypt.h>
+#include <winsvc.h>
 #endif
 
 #include <algorithm>
@@ -324,12 +325,12 @@ DWORD RunAndWait(const std::wstring& exe, const std::wstring& args, bool console
     return code;
 }
 
-void CloseStreamer() {
+void CloseProcesses(const wchar_t* exeName) {
     HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
     if (snap == INVALID_HANDLE_VALUE) return;
     PROCESSENTRY32W pe{sizeof(pe)};
     for (BOOL more = Process32FirstW(snap, &pe); more; more = Process32NextW(snap, &pe)) {
-        if (_wcsicmp(pe.szExeFile, L"RinCast Streamer.exe") != 0) continue;
+        if (_wcsicmp(pe.szExeFile, exeName) != 0) continue;
         if (HANDLE h = OpenProcess(PROCESS_TERMINATE | SYNCHRONIZE, FALSE, pe.th32ProcessID)) {
             TerminateProcess(h, 0);
             WaitForSingleObject(h, 10'000);  // the exe stays locked until it has really gone
@@ -337,6 +338,30 @@ void CloseStreamer() {
         }
     }
     CloseHandle(snap);
+}
+
+void CloseStreamer() { CloseProcesses(L"RinCast Streamer.exe"); }
+
+void RemoveInputService(const fs::path& dir) {
+    if (const fs::path exe = dir / L"rincast-input-service.exe"; fs::exists(exe)) {
+        RunAndWait(exe.wstring(), L"remove", true);
+    } else if (SC_HANDLE scm = OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT)) {
+        if (SC_HANDLE svc = OpenServiceW(scm, L"RinCastInputService", SERVICE_STOP | SERVICE_QUERY_STATUS | DELETE)) {
+            SERVICE_STATUS st{};
+            ControlService(svc, SERVICE_CONTROL_STOP, &st);
+            const ULONGLONG deadline = GetTickCount64() + 10'000;
+            SERVICE_STATUS_PROCESS sp{};
+            DWORD needed = 0;
+            while (QueryServiceStatusEx(svc, SC_STATUS_PROCESS_INFO, reinterpret_cast<LPBYTE>(&sp), sizeof(sp), &needed) &&
+                   sp.dwCurrentState != SERVICE_STOPPED && GetTickCount64() < deadline) {
+                Sleep(100);
+            }
+            DeleteService(svc);
+            CloseServiceHandle(svc);
+        }
+        CloseServiceHandle(scm);
+    }
+    CloseProcesses(L"rincast-input-service.exe");
 }
 
 // The rules install.ps1 adds (group "RinCast") and the one the streamer adds itself.
@@ -409,7 +434,8 @@ int Uninstall(const Options& o, const Progress& p, std::wstring& /*error*/, std:
     const fs::path streamer = dir / L"RinCast Streamer.exe";
     if (sameUser && fs::exists(streamer)) RunAndWait(streamer.wstring(), L"--restore-audio-defaults", false);
 
-    p.step(L"Removing the drivers");
+    p.step(L"Removing the drivers and services");
+    RemoveInputService(dir);
     if (const fs::path audio = dir / L"rincast-audio-setup.exe"; fs::exists(audio)) RunAndWait(audio.wstring(), L"remove", true);
     if (fs::exists(dir / L"audio" / L"RinCastTest.cer")) RemoveTestCertificate();
     // vrpathreg writes to the profile of the account it runs as; another desktop user's SteamVR

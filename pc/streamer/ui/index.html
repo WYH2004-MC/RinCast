@@ -221,6 +221,18 @@
           <input type="url" id="cloudUrl" data-setting="cloudUrl" spellcheck="false">
           <p class="note" data-i18n="general.cloudUrlNote">Only change this if you run your own server</p>
           <div class="btns spaced"><button class="btn" id="openLogs" data-i18n="general.openLogs">Open logs folder</button></div>
+          <div id="inputServiceSection">
+            <h2 data-i18n="general.inputService">Input service</h2>
+            <dl class="facts tight" id="inputServiceFacts"></dl>
+            <label class="check spaced" id="inputServiceRow">
+              <input type="checkbox" id="inputServiceToggle">
+              <span data-i18n="general.inputServiceToggle">Install input service</span>
+              <small id="inputServiceNote"></small>
+            </label>
+            <div class="btns spaced" id="inputServiceActions" hidden>
+              <button class="btn" id="inputServiceStart" data-i18n="general.inputServiceStart">Start service</button>
+            </div>
+          </div>
         </div>
       </div>
       <h2 data-i18n="general.about">About</h2>

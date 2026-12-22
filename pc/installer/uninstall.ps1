@@ -54,6 +54,20 @@ if ($userSid -eq $id.User.Value -and (Test-Path $streamer)) {
     Start-Process $streamer -ArgumentList '--restore-audio-defaults' -Wait -ErrorAction SilentlyContinue
 }
 
+# Input service
+$inputSvc = Join-Path $installDir 'rincast-input-service.exe'
+if (Test-Path $inputSvc) {
+    & $inputSvc remove | Out-Null
+} else {
+    Stop-Service -Name 'RinCastInputService' -Force -ErrorAction SilentlyContinue
+    sc.exe delete RinCastInputService | Out-Null
+}
+$inputProcs = Get-Process 'rincast-input-service' -ErrorAction SilentlyContinue
+if ($inputProcs) {
+    $inputProcs | Stop-Process -Force -ErrorAction SilentlyContinue
+    $inputProcs | Wait-Process -Timeout 10 -ErrorAction SilentlyContinue
+}
+
 # Audio driver
 $setup = Join-Path $installDir 'rincast-audio-setup.exe'
 if (Test-Path $setup) { & $setup remove | Out-Null }

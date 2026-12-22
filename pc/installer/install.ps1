@@ -87,9 +87,11 @@ $version = if (Test-Path $versionFile) { (Get-Content $versionFile -TotalCount 1
 
 # 1. Files -------------------------------------------------------------------
 Step "Copying files to $InstallDir"
+# Stop the input service before copying so rincast-input-service.exe is not locked.
+Stop-Service -Name 'RinCastInputService' -Force -ErrorAction SilentlyContinue
 # SteamVR keeps RinCast's driver loaded, so it has to close too, or copying the driver fails
 # halfway through and leaves old and new files mixed.
-$running = @(Get-Process 'RinCast Streamer', 'vrserver', 'vrmonitor', 'vrcompositor', 'vrdashboard', 'vrwebhelper', 'vrstartup' -ErrorAction SilentlyContinue)
+$running = @(Get-Process 'RinCast Streamer', 'rincast-input-service', 'vrserver', 'vrmonitor', 'vrcompositor', 'vrdashboard', 'vrwebhelper', 'vrstartup' -ErrorAction SilentlyContinue)
 if ($running | Where-Object ProcessName -like 'vr*') { Write-Host '   SteamVR is closing to update its RinCast driver.' }
 if ($running) {
     $running | Stop-Process -Force
@@ -99,7 +101,7 @@ if ($running) {
 Start-Sleep -Milliseconds 500
 New-Item -ItemType Directory -Force $InstallDir | Out-Null
 if ($source.TrimEnd('\') -ine $InstallDir) {
-    foreach ($item in 'RinCast Streamer.exe', 'Uninstall RinCast.exe', 'rincast-audio-setup.exe', 'ui', 'driver', 'openxr', 'audio',
+    foreach ($item in 'RinCast Streamer.exe', 'Uninstall RinCast.exe', 'rincast-audio-setup.exe', 'rincast-input-service.exe', 'ui', 'driver', 'openxr', 'audio',
         'install.ps1', 'uninstall.ps1', 'LICENSES', 'LICENSE', 'THIRD_PARTY_NOTICES.md', 'VERSION') {
         $from = Join-Path $source $item
         if (Test-Path $from) { Copy-Item $from $InstallDir -Recurse -Force }
@@ -178,6 +180,16 @@ if (-not $SkipAudio) {
         }
     } else {
         Write-Host "   This package has no RinCast audio driver. Audio uses Steam's streaming devices (Steam Streaming Speakers and Steam Streaming Microphone)." -ForegroundColor DarkGray
+    }
+}
+
+# 5b. Input service (allows headset clicks/keys on elevated Windows apps) ----
+$inputSvc = Join-Path $InstallDir 'rincast-input-service.exe'
+if (Test-Path $inputSvc) {
+    Step 'Installing RinCast input service'
+    & $inputSvc install
+    if ($LASTEXITCODE -ne 0) {
+        Warn "Input service setup failed (exit code $LASTEXITCODE). Elevated (administrator) windows won't accept clicks from the headset."
     }
 }
 

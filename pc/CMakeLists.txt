@@ -112,6 +112,16 @@ endif()
 add_executable(rincast-audio-setup audio-driver/setup/audio_setup.cpp)
 target_compile_definitions(rincast-audio-setup PRIVATE UNICODE _UNICODE)
 
+# Windows SYSTEM service + active-session helper that injects headset mouse/keyboard
+# input into elevated (administrator) windows without elevating RinCast Streamer.
+add_executable(rincast-input-service input-service/input_service.cpp input-service/input_service.rc)
+target_include_directories(rincast-input-service PRIVATE common)
+target_compile_definitions(rincast-input-service PRIVATE UNICODE _UNICODE)
+target_link_libraries(rincast-input-service PRIVATE advapi32 wtsapi32 user32)
+if(MSVC)
+  target_link_options(rincast-input-service PRIVATE /MANIFEST:NO)
+endif()
+
 # Host tool: bakes SDF text/icon atlases for the headset UI.
 add_executable(assetbaker ../tools/assetbaker/main.cpp)
 target_include_directories(assetbaker PRIVATE ../third_party)

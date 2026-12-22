@@ -762,6 +762,69 @@ function renderFirewall() {
 }
 $("#allowPublic").addEventListener("change", (e) => choosePublicNetworks(e.target.checked));
 
+let inputServiceBusy = false;
+function renderInputService() {
+  const sec = $("#inputServiceSection");
+  const svc = state.system.inputService;
+  if (!svc || !svc.supported) {
+    sec.hidden = true;
+    return;
+  }
+  sec.hidden = false;
+  const mismatch = !!svc.installed && svc.pathMatches === false;
+  let statusText, statusClass = "";
+  if (mismatch) {
+    statusText = t("general.inputServiceMismatch");
+    statusClass = "no";
+  } else if (svc.running && svc.helperReady) {
+    statusText = t("general.inputServiceRunning");
+  } else if (svc.running) {
+    statusText = t("general.inputServiceStarting");
+    statusClass = "no";
+  } else if (svc.installed) {
+    statusText = t("general.inputServiceStopped");
+    statusClass = "no";
+  } else if (svc.exePresent) {
+    statusText = t("general.inputServiceNotInstalled");
+    statusClass = "no";
+  } else {
+    statusText = t("general.inputServiceUnavailable");
+    statusClass = "no";
+  }
+  setFacts($("#inputServiceFacts"), [[t("general.inputServiceStatus"), statusText, statusClass]]);
+  const box = $("#inputServiceToggle");
+  box.checked = !!svc.installed;
+  const disabled = inputServiceBusy || (!svc.installed && !svc.exePresent);
+  setOff($("#inputServiceRow"), disabled);
+  $("#inputServiceNote").textContent = mismatch
+    ? t("general.inputServiceMismatchHint")
+    : !svc.installed && !svc.exePresent
+      ? t("general.inputServiceMissing")
+      : t("general.inputServiceHint");
+  const needAction = !!svc.installed && !!svc.exePresent && (mismatch || !svc.running);
+  $("#inputServiceActions").hidden = !needAction;
+  const actionBtn = $("#inputServiceStart");
+  actionBtn.textContent = t(mismatch ? "general.inputServiceReinstall" : "general.inputServiceStart");
+  actionBtn.disabled = inputServiceBusy;
+}
+
+async function setInputService(install) {
+  if (inputServiceBusy) return;
+  inputServiceBusy = true;
+  renderInputService();
+  toast(t("toast.acceptPrompt"));
+  try {
+    const r = await request({ type: "setInputService", install }, 90000);
+    if (r.ok) toast(t(install ? "toast.inputServiceInstalled" : "toast.inputServiceRemoved"));
+    else showError(t("err.inputService"));
+  } finally {
+    inputServiceBusy = false;
+    await request({ type: "getState" });
+  }
+}
+$("#inputServiceToggle").addEventListener("change", (e) => setInputService(e.target.checked));
+$("#inputServiceStart").onclick = () => setInputService(true);
+
 async function registerDriver() {
   const r = await request({ type: "registerSteamVrDriver" });
   if (r.ok) toast(t("toast.driverAdded"));
@@ -931,6 +994,7 @@ function renderAll() {
   renderHome();
   renderStatus();
   renderFirewall();
+  renderInputService();
   renderDependents();
   renderAudio();
   renderVr();
@@ -957,6 +1021,7 @@ function mock(msg) {
     cloud: demo === "signedout" || demo === "firstrun" ? { signedIn: false } : { signedIn: true, userName: "Sam", email: "sam@example.com", status: demo === "problem" ? "error" : "online", error: demo === "problem" ? "The server didn't answer." : "", allowRemote: true },
     system: { gpu: demo === "problem" ? "Microsoft Basic Display Adapter" : "NVIDIA GeForce RTX 5070 Ti", port: 38711, addresses: ["192.168.1.20"], vpnAddresses: demo === "vpn" ? [{ name: "Tailscale", address: "100.101.102.103" }] : [], firewall: { otherNetworksOpen: demo !== "problem", publicInUse: demo === "public", publicAllowed: false, publicUnguarded: false }, encoder: demo === "problem" ? {} : { backend: "nvenc", h264: true, hevc: true, av1: true, hevc10: true },
       steamvr: { installed: true, running: false, driverRegistered: demo !== "problem" }, openxr: { rincastAvailable: false, rincastActive: false, steamvrActive: true },
+      inputService: { supported: true, exePresent: true, installed: demo !== "problem", running: demo !== "problem", helperReady: demo !== "problem", pathMatches: demo !== "problem" },
       audioDriver: audio },
     session: demo === "connected" || demo === "lowbandwidth" ? { deviceName: "Quest 3", model: "Meta Quest 3", address: "192.168.1.42", remote: demo === "lowbandwidth", connectedSeconds: 1460, rttMs: demo === "lowbandwidth" ? 42.6 : 3.4, vrState: "running", vrApp: "Half-Life: Alyx",
       headsetBitrateMbps: 0, headsetCodec: "auto", vr: { fps: demo === "lowbandwidth" ? 45 : 90, encodeMs: 3.1, mbps: demo === "lowbandwidth" ? 7 : 182, codec: "HEVC", eyeWidth: 1536, eyeHeight: 1632, refreshRate: 90, latencyMs: demo === "lowbandwidth" ? 96 : 38 }, desktop: [],

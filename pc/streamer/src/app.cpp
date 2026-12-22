@@ -13,6 +13,7 @@
 
 #include "audio/audio.h"
 #include "audio/steam_devices.h"
+#include "input/input_injector.h"
 #include "rc/platform.h"
 #include "rc/project.h"
 #include "rc/protocol.h"
@@ -255,6 +256,7 @@ json App::StateJson() {
     const auto steam = audio::QueryDriver(audio::DeviceSet::Steam);
     const auto route = audio::ResolveRoute(s.audioDevices);
     const auto svr = steamvr::SteamVrPath();
+    const auto inputSvc = input::QueryServiceStatus();
     json vpnAddresses = json::array();
     for (const auto& itf : rc::ListInterfaces())
         if (itf.isVpn) vpnAddresses.push_back({{"name", itf.name}, {"address", rc::NetAddress{itf.ip, 0}.IpString()}});
@@ -283,6 +285,13 @@ json App::StateJson() {
             {"steam", {{"speaker", steam.speaker}, {"microphone", steam.microphone && steam.microphoneFeed},
                        {"packages", audio::SteamDriverPackagesPresent()}, {"supported", audio::SteamDevicesSupported()}}},
             {"active", {{"speaker", route.speakerSet}, {"microphone", route.micSet}}}}},
+          {"inputService",
+           {{"supported", inputSvc.supported},
+            {"exePresent", inputSvc.exePresent},
+            {"installed", inputSvc.installed},
+            {"running", inputSvc.running},
+            {"helperReady", inputSvc.helperReady},
+            {"pathMatches", inputSvc.pathMatches}}},
           {"addresses", m_cloud.LanAddresses()},
           {"vpnAddresses", vpnAddresses},
           {"firewall", FirewallJson()},
@@ -498,6 +507,17 @@ void App::HandleUiMessage(const std::string& text) {
                 m_firewall = now;
             }
             reply({{"ok", now.usbOpen}});
+        });
+    } else if (type == "setInputService") {
+        const bool install = m.value("install", true);
+        if (m_changingInputService.exchange(true)) {
+            reply({{"ok", false}, {"busy", true}});
+            return;
+        }
+        RunAsync([=, this] {
+            const bool ok = input::SetServiceInstalled(install);
+            m_changingInputService = false;
+            reply({{"ok", ok}});
         });
     } else if (type == "launchSteamVR") {
         RunAsync([] { steamvr::Launch(); });

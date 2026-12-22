@@ -21,6 +21,23 @@ void Text(const std::wstring& text);
 // Releases every button/key we may have left pressed (on disconnect).
 void ReleaseAll();
 
+struct ServiceStatus {
+    bool supported = false;
+    bool exePresent = false;
+    bool installed = false;
+    bool running = false;
+    bool helperReady = false;
+    bool pathMatches = false;
+};
+
+#ifdef _WIN32
+ServiceStatus QueryServiceStatus();
+bool SetServiceInstalled(bool install);
+#else
+inline ServiceStatus QueryServiceStatus() { return {}; }
+inline bool SetServiceInstalled(bool) { return false; }
+#endif
+
 }  // namespace input
 
 }  // namespace rcs
